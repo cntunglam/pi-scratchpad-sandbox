@@ -131,6 +131,8 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 		scratchDir,
 		dirname(scratchDir),
 		params.PROJECT,
+		join(getAgentDir(), "bin"),
+		...HOME_TOOLCHAINS.map((toolchain) => join(home, toolchain)),
 		...Object.entries(params)
 			.filter(([name]) => name === "PI_BIN" || name.startsWith("TOOL_"))
 			.map(([, value]) => value),
