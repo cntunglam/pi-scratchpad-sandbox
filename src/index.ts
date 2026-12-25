@@ -27,38 +27,41 @@ const scratchBashSchema = Type.Object({
 	command: Type.String({ description: "Shell command to execute in the scratchpad" }),
 	timeout: Type.Optional(Type.Number({ description: "Timeout in seconds (optional, no default timeout)" })),
 	network: Type.Optional(
-		Type.Boolean({ description: "Set to true only if the command needs the network. The user must approve it." }),
+		Type.Boolean({
+			description:
+				"Set to true only if the command needs the network (a download or upload). The user approves each such command separately.",
+		}),
 	),
 });
 
 export default function scratchpadExtension(pi: ExtensionAPI, base = DEFAULT_BASE) {
 	const sandboxed = isSandboxAvailable();
-	/** The user's answer for this session; undefined until asked. */
+	/** undefined asks for each command; true or false applies to every command in this session. */
 	let networkAllowed: boolean | undefined;
-	let pendingApproval: Promise<boolean> | undefined;
+	/** Confirmation dialogs appear one at a time. */
+	let approvalQueue: Promise<void> = Promise.resolve();
 
 	const scratchDirOf = (ctx: ExtensionContext) => scratchDirPath(ctx.sessionManager.getSessionId(), base);
 	const openScratchDirOf = (ctx: ExtensionContext) => openScratchDir(ctx.sessionManager.getSessionId(), base);
 
 	const showStatus = (ctx: ExtensionContext) => {
-		ctx.ui.setStatus("scratchpad", `scratch: ${describeSandbox(sandboxed, networkAllowed === true)}`);
+		ctx.ui.setStatus("scratchpad", `scratch: ${describeSandbox(sandboxed, networkAllowed)}`);
 	};
 
-	const approveNetwork = async (command: string, ctx: ExtensionContext): Promise<boolean> => {
-		if (networkAllowed !== undefined) return networkAllowed;
-		if (!ctx.hasUI) return false;
-		// Parallel tool calls share one dialog.
-		pendingApproval ??= ctx.ui
-			.confirm(
-				"Allow network access for scratchpad commands?",
-				`Your answer applies to every scratch_bash command in this session. Change it with /scratchpad network on|off. Requested by:\n\n${command}`,
-			)
-			.finally(() => {
-				pendingApproval = undefined;
-			});
-		networkAllowed = await pendingApproval;
-		showStatus(ctx);
-		return networkAllowed;
+	const approveNetwork = (command: string, ctx: ExtensionContext): Promise<boolean> => {
+		if (networkAllowed !== undefined) return Promise.resolve(networkAllowed);
+		if (!ctx.hasUI) return Promise.resolve(false);
+		const answer = approvalQueue.then(() =>
+			ctx.ui.confirm(
+				"Allow network access for this command?",
+				`Only this command is allowed. Every scratch_bash command that needs the network asks again. Change it with /scratchpad network on|off. Requested by:\n\n${command}`,
+			),
+		);
+		approvalQueue = answer.then(
+			() => undefined,
+			() => undefined,
+		);
+		return answer;
 	};
 
 	pi.on("session_start", (_event, ctx) => {
@@ -111,20 +114,20 @@ export default function scratchpadExtension(pi: ExtensionAPI, base = DEFAULT_BAS
 	if (sandboxed) registerScratchBash(pi, openScratchDirOf, approveNetwork);
 
 	pi.registerCommand("scratchpad", {
-		description: "Show the scratchpad; network on|off; clean [days] deletes unused ones",
+		description: "Show the scratchpad; network on|off|ask; clean [days] deletes unused ones",
 		handler: async (args, ctx) => {
 			const [action, value] = args.trim().split(/\s+/);
 			if (action === "clean") {
 				await cleanScratchpads(scratchDirOf(ctx), value, ctx);
-			} else if (sandboxed && action === "network" && (value === "on" || value === "off")) {
-				networkAllowed = value === "on";
+			} else if (sandboxed && action === "network" && (value === "on" || value === "off" || value === "ask")) {
+				networkAllowed = value === "ask" ? undefined : value === "on";
 				showStatus(ctx);
 			} else if (action === "") {
 				const dir = openScratchDirOf(ctx);
 				const size = formatSize(await directorySize(dir));
-				ctx.ui.notify(`${dir}\nSize: ${size}\nSandbox: ${describeSandbox(sandboxed, networkAllowed === true)}`, "info");
+				ctx.ui.notify(`${dir}\nSize: ${size}\nSandbox: ${describeSandbox(sandboxed, networkAllowed)}`, "info");
 			} else {
-				ctx.ui.notify("Usage: /scratchpad, /scratchpad network on|off, or /scratchpad clean [days]", "warning");
+				ctx.ui.notify("Usage: /scratchpad, /scratchpad network on|off|ask, or /scratchpad clean [days]", "warning");
 			}
 		},
 	});
@@ -142,7 +145,7 @@ function registerScratchBash(
 		label: "scratch_bash",
 		description:
 			"Execute a bash command in the session's scratchpad, inside a sandbox. It can write only to the scratchpad, " +
-			"can read the project but not the rest of the home directory, and has no network unless `network` is true. " +
+			"can read the project but not the rest of the home directory, and has no network unless `network` is true and the user approves this command. " +
 			"Long output is truncated and saved in full to a file that only the read tool can open, not scratch_bash.",
 		promptSnippet: "Execute bash commands sandboxed in the scratchpad",
 		promptGuidelines: [
@@ -157,7 +160,7 @@ function registerScratchBash(
 		async execute(toolCallId, { command, timeout, network = false }, signal, onUpdate, ctx) {
 			if (network && !(await approveNetwork(command, ctx))) {
 				throw new Error(
-					"The user has not allowed network access. Continue without it, or tell them what needs it; they can allow it with /scratchpad network on.",
+					"The user has not allowed network access. Continue without it, or tell them what needs it; they can retry with approval, or allow it for the session with /scratchpad network on.",
 				);
 			}
 			const scratchDir = openScratchDirOf(ctx);
@@ -222,9 +225,11 @@ function promptSection(dir: string, sandboxed: boolean): string {
 	return lines.join("\n");
 }
 
-function describeSandbox(sandboxed: boolean, networkApproved: boolean): string {
+function describeSandbox(sandboxed: boolean, networkAllowed: boolean | undefined): string {
 	if (!sandboxed) return "no sandbox on this system";
-	return networkApproved ? "sandboxed, network allowed" : "sandboxed, network off";
+	if (networkAllowed === true) return "sandboxed, network allowed";
+	if (networkAllowed === false) return "sandboxed, network off";
+	return "sandboxed, network asks per command";
 }
 
 function formatSize(bytes: number): string {
