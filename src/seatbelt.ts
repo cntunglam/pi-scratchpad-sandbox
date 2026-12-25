@@ -42,6 +42,9 @@ const TOOLCHAIN_ROOTS = {
 
 const PASSED_ENV = /^(PATH|USER|LOGNAME|SHELL|TERM|COLORTERM|NO_COLOR|FORCE_COLOR|CI|TZ|LANG|LC_[A-Z]+)$/;
 
+/** System trees whose files tools may stat and run. */
+const SYSTEM_METADATA = ["/usr", "/bin", "/sbin", "/System", "/Library", "/etc", "/private/etc", "/opt", "/dev"];
+
 export interface SandboxRequest {
 	command: string;
 	/** Real path of the session's scratchpad: the only writable directory, apart from pnpm's lock files. */
@@ -123,6 +126,28 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 				.map((path) => `(literal ${sbplString(path)})`)
 				.join(" ")
 		: "";
+	const metadataLiterals = new Set<string>(["/"]);
+	for (const path of [
+		scratchDir,
+		dirname(scratchDir),
+		params.PROJECT,
+		...Object.entries(params)
+			.filter(([name]) => name === "PI_BIN" || name.startsWith("TOOL_"))
+			.map(([, value]) => value),
+	]) {
+		if (!path) continue;
+		for (let dir = dirname(path); !metadataLiterals.has(dir); dir = dirname(dir)) {
+			metadataLiterals.add(dir);
+			if (dirname(dir) === dir) break;
+		}
+	}
+	const metadataRules = [
+		'(subpath (param "SCRATCH"))',
+		'(subpath (param "PNPM_LOCKS"))',
+		...readable,
+		...SYSTEM_METADATA.map((path) => `(subpath ${sbplString(path)})`),
+		...[...metadataLiterals].map((path) => `(literal ${sbplString(path)})`),
+	].join(" ");
 
 	// The last matching rule wins.
 	const profile = `(version 1)
@@ -158,7 +183,7 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 		(require-not (regex #"\\.(example|sample|template)$")))
 	(subpath (param "SCRATCH_ROOT")))
 ${secretDenies ? `(deny file-read* ${secretDenies})\n` : ""}(allow file-read* (subpath (param "SCRATCH")))
-(allow file-read-metadata)
+(allow file-read-metadata ${metadataRules})
 
 (allow file-write*
 	(subpath (param "SCRATCH"))
