@@ -76,7 +76,17 @@ export function sandboxedCommand(request: SandboxRequest): string {
 	const { profile, params } = buildProfile(request);
 	const defines = Object.entries(params).flatMap(([name, value]) => ["-D", `${name}=${value}`]);
 	const argv = [SANDBOX_EXEC, ...defines, "-p", profile, "/bin/bash", "-c", withResourceLimits(request.command)];
-	return `exec ${argv.map(shellQuote).join(" ")}`;
+	// Give the sandboxed command its own process group, then kill whatever is left in it after it finishes.
+	return [
+		"set -m",
+		`exec ${argv.map(shellQuote).join(" ")} &`,
+		"child=$!",
+		"set +m",
+		'wait "$child"',
+		"status=$?",
+		'kill -KILL -- "-$child" 2>/dev/null || true',
+		'exit "$status"',
+	].join("\n");
 }
 
 /** Environment for sandboxed commands: an allowlist, so credentials in Pi's environment never enter. */

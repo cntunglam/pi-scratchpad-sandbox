@@ -241,6 +241,12 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			await new Promise((resolve) => setTimeout(resolve, 800));
 			assert.equal(existsSync(join(project, "late")), false);
 		});
+		test("background processes end with the command", async () => {
+			const { status } = run("(sleep 0.5; touch latefile) >/dev/null 2>&1 & echo started");
+			assert.equal(status, 0);
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			assert.equal(existsSync(join(scratch, "latefile")), false);
+		});
 		test("signalling processes outside the sandbox", () => {
 			const victim = spawn("sleep", ["30"]);
 			try {
