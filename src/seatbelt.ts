@@ -89,6 +89,8 @@ export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.P
 		// Caches and dotfiles land in the scratchpad.
 		HOME: join(scratchDir, ".home"),
 		TMPDIR: join(scratchDir, ".tmp"),
+		// pnpm 12.8.2+ keeps per-user lock files here when only the user can write to it.
+		XDG_RUNTIME_DIR: join(scratchDir, ".tmp"),
 		PI_SCRATCHPAD_DIR: scratchDir,
 		...Object.fromEntries(toolchainRoots),
 	};
