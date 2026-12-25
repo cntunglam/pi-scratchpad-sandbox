@@ -30,9 +30,8 @@ On Linux, install bubblewrap first (`sudo apt install bubblewrap` or your distri
 
 `HOME` and `TMPDIR` point into the scratchpad, so package caches land there too. `$PI_SCRATCHPAD_DIR` holds its path. If the sandbox cannot start, the command does not run.
 
-Two checks cover Pi's own tools, which run outside the sandbox:
+One check covers Pi's own tools, which run outside the sandbox:
 
-- A `bash` command that names the scratchpad needs your approval. Without a UI it is blocked.
 - `read`, `write` and `edit` refuse a symlink in the scratchpad that leads out of it.
 
 ## Commands
@@ -47,8 +46,7 @@ Nothing is deleted automatically, but the directories live in `/tmp` on macOS an
 
 This limits the damage from mistakes and from running unfamiliar code. It is not a replacement for a virtual machine when you run code you know is hostile.
 
-- Only `scratch_bash` is sandboxed. Pi's other tools, extensions and MCP servers are not.
-- The `bash` check looks for the scratchpad's path in the command. It catches mistakes, not deliberate workarounds.
+- Only `scratch_bash` is sandboxed. Pi's other tools, including the regular `bash` tool, extensions and MCP servers are not.
 - Once you allow the network for a command, sandboxed code can send anything it can read, including your project's source, and can reach services on your machine and local network. One approved command can make any number of requests; the dialog approves the command, not each connection.
 - Secrets in other project files are readable. On macOS the rule for `.env` goes by the real file's name, so a `.env` that links to `config/production` is readable.
 - The symlink check runs before Pi starts a tool call. A `scratch_bash` command running at the same time could plant a link after it.

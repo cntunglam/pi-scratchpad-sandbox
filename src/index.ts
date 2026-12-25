@@ -97,18 +97,6 @@ export default function scratchpadExtension(pi: ExtensionAPI, base = DEFAULT_BAS
 			if (leavesThroughSymlink(scratchDirOf(ctx), ctx.cwd, event.input.path)) {
 				return { block: true, reason: `${event.input.path} is a symlink that leads out of the scratchpad.` };
 			}
-			return;
-		}
-		if (sandboxed && isToolCallEventType("bash", event) && event.input.command.includes(ROOT_NAME)) {
-			const allowed =
-				ctx.hasUI &&
-				(await ctx.ui.confirm(
-					"Run outside the sandbox?",
-					`This command uses the scratchpad:\n\n${event.input.command}`,
-				));
-			if (!allowed) {
-				return { block: true, reason: "Commands that use the scratchpad must run with scratch_bash, not bash." };
-			}
 		}
 	});
 

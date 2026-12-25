@@ -113,18 +113,11 @@ describe("network approval", { skip }, () => {
 });
 
 describe("tool_call", () => {
-	test("bash needs approval only when it names the scratchpad", { skip }, async () => {
-		for (const [answer, blocked] of [
-			[true, false],
-			[false, true],
-			[undefined, true],
-		] as const) {
-			const pi = load(answer);
-			assert.equal(await pi.emit("tool_call", { toolName: "bash", input: { command: "ls" } }), undefined);
-			assert.equal(pi.dialogs.length, 0);
-			const result = await pi.emit("tool_call", { toolName: "bash", input: { command: `ls ${pi.dir}` } });
-			assert.equal(result?.block ?? false, blocked);
-		}
+	test("bash commands are not blocked when they name the scratchpad", async () => {
+		const pi = load();
+		assert.equal(await pi.emit("tool_call", { toolName: "bash", input: { command: "ls" } }), undefined);
+		assert.equal(await pi.emit("tool_call", { toolName: "bash", input: { command: `ls ${pi.dir}` } }), undefined);
+		assert.equal(pi.dialogs.length, 0);
 	});
 	test("file tools refuse links out of the scratchpad", async () => {
 		const pi = load();
