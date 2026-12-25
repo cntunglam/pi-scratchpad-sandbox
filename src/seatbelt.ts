@@ -138,7 +138,7 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 			.map(([, value]) => value),
 	]) {
 		if (!path) continue;
-		for (let dir = dirname(path); !metadataLiterals.has(dir); dir = dirname(dir)) {
+		for (let dir = path; !metadataLiterals.has(dir); dir = dirname(dir)) {
 			metadataLiterals.add(dir);
 			if (dirname(dir) === dir) break;
 		}
