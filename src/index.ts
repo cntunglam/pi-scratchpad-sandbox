@@ -18,6 +18,7 @@ import {
 	removeScratchDir,
 	scratchDirPath,
 } from "./scratch-dir.ts";
+import { resolveProjectDir } from "./project-dir.ts";
 import { isSandboxAvailable, prepareSandbox, sandboxEnv, sandboxedCommand } from "./sandbox.ts";
 
 const DEFAULT_CLEAN_DAYS = 7;
@@ -168,7 +169,7 @@ function registerScratchBash(
 			const tool = createBashToolDefinition(ctx.cwd, {
 				exposeSessionEnvironment: false,
 				spawnHook: ({ command, cwd, env }) => ({
-					command: sandboxedCommand({ command, scratchDir, projectDir: cwd, network }),
+					command: sandboxedCommand({ command, scratchDir, projectDir: resolveProjectDir(cwd), network }),
 					cwd: scratchDir,
 					env: sandboxEnv(env, scratchDir),
 				}),
