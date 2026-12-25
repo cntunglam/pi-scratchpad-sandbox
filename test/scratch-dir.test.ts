@@ -14,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -25,6 +25,7 @@ import {
 	openScratchDir,
 	ROOT_NAME,
 	removeScratchDir,
+	scratchDirPath,
 } from "../src/scratch-dir.ts";
 
 let base: string;
@@ -36,21 +37,28 @@ afterEach(() => rmSync(base, { recursive: true, force: true }));
 describe("openScratchDir", () => {
 	test("returns the same private directory for the same session", () => {
 		const dir = openScratchDir("one", base);
-		assert.equal(dir, join(base, ROOT_NAME, "one"));
+		assert.equal(dir, join(base, ROOT_NAME, basename(dir)));
+		assert.match(basename(dir), /^[0-9a-f]{16}$/);
 		assert.equal(openScratchDir("one", base), dir);
 		chmodSync(join(base, ROOT_NAME), 0o777);
 		openScratchDir("one", base);
 		for (const path of [dir, join(base, ROOT_NAME)]) assert.equal(statSync(path).mode & 0o777, 0o700);
 	});
 	test("accepts every id Pi accepts", () => {
-		for (const id of ["my.session", "a_b-c", "1"]) assert.equal(openScratchDir(id, base), join(base, ROOT_NAME, id));
+		const dirs = ["my.session", "a_b-c", "1"].map((id) => openScratchDir(id, base));
+		assert.equal(new Set(dirs).size, 3);
+		for (const dir of dirs) assert.match(basename(dir), /^[0-9a-f]{16}$/);
+	});
+	test("keeps paths short for long session ids", () => {
+		const dir = openScratchDir("a".repeat(200), base);
+		assert.equal(basename(dir).length, 16);
 	});
 	test("rejects ids that are not a plain name", () => {
 		for (const id of ["", ".", "..", "a/b", "a."]) assert.throws(() => openScratchDir(id, base), /Invalid session id/);
 	});
 	test("rejects a scratchpad that was replaced by a symlink", () => {
 		mkdirSync(join(base, ROOT_NAME));
-		symlinkSync(tmpdir(), join(base, ROOT_NAME, "one"));
+		symlinkSync(tmpdir(), scratchDirPath("one", base));
 		assert.throws(() => openScratchDir("one", base), /not a directory owned by you/);
 	});
 	test("repairs home and temp directories that a command replaced", () => {
