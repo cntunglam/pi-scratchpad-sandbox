@@ -3,6 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync } from "node:
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { withResourceLimits } from "./limits.ts";
 import { isInside, isOwnDirectory } from "./scratch-dir.ts";
 import { secretPaths } from "./secret-paths.ts";
 
@@ -74,7 +75,7 @@ export function preparePnpmLocks(): void {
 export function sandboxedCommand(request: SandboxRequest): string {
 	const { profile, params } = buildProfile(request);
 	const defines = Object.entries(params).flatMap(([name, value]) => ["-D", `${name}=${value}`]);
-	const argv = [SANDBOX_EXEC, ...defines, "-p", profile, "/bin/bash", "-c", request.command];
+	const argv = [SANDBOX_EXEC, ...defines, "-p", profile, "/bin/bash", "-c", withResourceLimits(request.command)];
 	return `exec ${argv.map(shellQuote).join(" ")}`;
 }
 

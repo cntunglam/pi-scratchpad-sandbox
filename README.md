@@ -57,7 +57,7 @@ This limits the damage from mistakes and from running unfamiliar code. It is not
 - On macOS, older pnpm versions and tools that ignore `$XDG_RUNTIME_DIR` share lock files in `/tmp/pnpm-store-operation-locks-<uid>` between all your projects, so sandboxed code can make them wait or fail elsewhere. If it keeps failing after the code has stopped, delete the lock directory. Sandboxed code can also store its own files there under a `.lock` name, which other sandboxed sessions can read. It cannot delete lock files or put links there.
 - Unix sockets work only inside the scratchpad, and their path must fit macOS's 104-byte limit (108 on Linux). The per-session directory name is a short hash, so this depends on the path inside the scratchpad.
 - On macOS, sandboxed code can stat paths on a narrow metadata allowlist (the project, toolchains, system directories and their parent directories), but cannot stat or read other paths outside the scratchpad.
-- There is no limit on CPU, memory or disk use. On macOS, background processes can outlive the command; on Linux they run in the sandbox's private PID namespace and end with it.
+- CPU time is limited to 10 minutes per command and each written file to 2 GiB. Memory and total disk use are not limited. On macOS, background processes can outlive the command; on Linux they run in the sandbox's private PID namespace and end with it.
 - Apple marks `sandbox-exec` as deprecated.
 
 ## Development
