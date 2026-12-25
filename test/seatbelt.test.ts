@@ -52,6 +52,9 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 		writeFileSync(join(project, "code.txt"), "project code");
 		writeFileSync(join(project, ".env"), SECRET);
 		writeFileSync(join(project, ".env.example"), "example");
+		mkdirSync(join(project, "config"));
+		writeFileSync(join(project, "config", "production"), SECRET);
+		symlinkSync("config/production", join(project, ".env.prod"));
 		writeFileSync(join(other, "secret"), SECRET);
 		scratch = openScratchDir(SESSION);
 		otherScratch = openScratchDir(`${SESSION}-other`);
@@ -154,6 +157,10 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			assert.equal(run("echo own > f; cat f", { projectDir: dirname(dirname(scratch)) }).output, "own\n");
 		});
 		test("reading the project's .env", () => assertBlocked(`cat ${project}/.env`));
+		test("the target of a .env symlink", () => {
+			assertBlocked(`cat ${project}/.env.prod`);
+			assertBlocked(`cat ${project}/config/production`);
+		});
 		test("reading elsewhere in the home directory", () => assertBlocked(`cat ${other}/secret`));
 		test("reading home when the session runs in home itself", () => {
 			assertBlocked(`cat ${other}/secret`, { projectDir: homedir() });

@@ -1,19 +1,11 @@
 // Runs a shell command under Linux bubblewrap: writes only in the scratchpad, no home reads, network off unless allowed.
-import {
-	accessSync,
-	constants,
-	existsSync,
-	lstatSync,
-	readdirSync,
-	readlinkSync,
-	realpathSync,
-	statSync,
-} from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { SandboxRequest } from "./sandbox.ts";
 import { isInside } from "./scratch-dir.ts";
+import { secretPaths } from "./secret-paths.ts";
 
 /** Toolchains installed under the home directory, as narrow as needed to leave out credential files beside them. */
 const HOME_TOOLCHAINS = [
@@ -50,15 +42,6 @@ const SYSTEM_DIRS = ["/usr", "/etc", "/opt", "/var"];
 
 /** Top-level directories that are sometimes symlinks (usrmerge). */
 const ROOT_LINKS = ["/bin", "/sbin", "/lib", "/lib64", "/lib32"];
-
-/** Paths whose content the sandbox must never read, even in the project. */
-function isSecretName(name: string): boolean {
-	return (
-		/^\.?npmrc$/.test(name) ||
-		/^\.envrc$/.test(name) ||
-		(/^\.env(\..+)?$/.test(name) && !/\.(example|sample|template)$/.test(name))
-	);
-}
 
 function findBwrap(): string | undefined {
 	for (const dir of (process.env.PATH ?? "").split(delimiter)) {
@@ -180,42 +163,6 @@ function toolchainPath(path: string): string | undefined {
 	} catch {
 		return undefined;
 	}
-}
-
-/**
- * Paths in the project whose content must be hidden: files matching isSecretName, and the resolved target
- * of symlinks that match (bubblewrap cannot mount over a symlink, and reading through it would bypass the name check).
- */
-function secretPaths(project: string, scratchDir: string): string[] {
-	const hidden = new Set<string>();
-	const visit = (dir: string) => {
-		let entries;
-		try {
-			entries = readdirSync(dir, { withFileTypes: true });
-		} catch {
-			return;
-		}
-		for (const entry of entries) {
-			const path = join(dir, entry.name);
-			if (!entry.isSymbolicLink() && entry.isDirectory()) {
-				if (path !== scratchDir) visit(path);
-				continue;
-			}
-			if (!isSecretName(entry.name)) continue;
-			if (entry.isSymbolicLink()) {
-				try {
-					const target = realpathSync(path);
-					if (isInside(project, target) && statSync(target).isFile()) hidden.add(target);
-				} catch {
-					// A dangling link cannot be read anyway.
-				}
-			} else if (path !== scratchDir) {
-				hidden.add(path);
-			}
-		}
-	};
-	visit(project);
-	return [...hidden];
 }
 
 function shellQuote(value: string): string {
