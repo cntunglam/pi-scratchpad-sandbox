@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import scratchpadExtension from "../src/index.ts";
 import { openScratchDir, scratchDirPath } from "../src/scratch-dir.ts";
-import { isSandboxAvailable } from "../src/seatbelt.ts";
+import { isSandboxAvailable } from "../src/sandbox.ts";
 
 const skip = !isSandboxAvailable();
 let base: string;
@@ -73,7 +73,10 @@ function load(answer?: boolean) {
 test("scratch_bash runs in the scratchpad and cannot write to the project", { skip }, async () => {
 	const pi = load();
 	assert.equal((await pi.scratchBash({ command: "pwd" })).trim(), pi.dir);
-	assert.match(await pi.scratchBash({ command: `echo x > ${project}/file` }), /Operation not permitted/);
+	assert.match(
+		await pi.scratchBash({ command: `echo x > ${project}/file` }),
+		/Operation not permitted|Read-only file system/,
+	);
 	assert.equal(existsSync(join(project, "file")), false);
 });
 
