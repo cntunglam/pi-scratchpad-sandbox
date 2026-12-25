@@ -81,6 +81,9 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 				"a\nb\nc\n",
 			);
 		});
+		test("XDG_RUNTIME_DIR points into the scratchpad", () => {
+			assert.equal(run('echo "$XDG_RUNTIME_DIR"').output.trim(), join(scratch, ".tmp"));
+		});
 		test("node", () => assert.equal(run("node -e 'console.log(1 + 1)'").output, "2\n"));
 		test("python", () => {
 			const { status, output } = run(
