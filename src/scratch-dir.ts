@@ -44,9 +44,7 @@ export function openScratchDir(sessionId: string, base = DEFAULT_BASE): string {
 
 /** Whether nobody else has put something in the scratchpad's place. A scratchpad that does not exist yet is fine. */
 export function isScratchDirTrusted(dir: string): boolean {
-	return [dirname(dir), dir].every(
-		(path) => !lstatSync(path, { throwIfNoEntry: false }) || isOwnDirectory(path),
-	);
+	return [dirname(dir), dir].every((path) => !lstatSync(path, { throwIfNoEntry: false }) || isOwnDirectory(path));
 }
 
 /** Paths of other sessions' scratchpads that were last opened before `cutoff`. */
@@ -77,7 +75,9 @@ export async function directorySize(path: string): Promise<number> {
 	try {
 		for (const entry of await readdir(path, { withFileTypes: true })) {
 			const child = join(path, entry.name);
-			total += entry.isDirectory() ? await directorySize(child) : (lstatSync(child, { throwIfNoEntry: false })?.size ?? 0);
+			total += entry.isDirectory()
+				? await directorySize(child)
+				: (lstatSync(child, { throwIfNoEntry: false })?.size ?? 0);
 		}
 	} catch {
 		// Unreadable, or removed while commands run.

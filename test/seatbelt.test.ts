@@ -2,7 +2,16 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
@@ -64,17 +73,22 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			assert.equal(run(`printf '%s|' "it's" '$HOME' "a\nb"`).output, "it's|$HOME|a\nb|");
 		});
 		test("writing in the scratchpad, its home and its temp directory", () => {
-			assert.equal(run('echo a > f && echo b > ~/g && echo c > "$TMPDIR/h" && cat f ~/g "$TMPDIR/h"').output, "a\nb\nc\n");
+			assert.equal(
+				run('echo a > f && echo b > ~/g && echo c > "$TMPDIR/h" && cat f ~/g "$TMPDIR/h"').output,
+				"a\nb\nc\n",
+			);
 		});
 		test("node", () => assert.equal(run("node -e 'console.log(1 + 1)'").output, "2\n"));
 		test("python", () => {
-			const { status, output } = run("python3 -c 'import tempfile, multiprocessing as m; m.Lock(); print(tempfile.mkdtemp())'");
+			const { status, output } = run(
+				"python3 -c 'import tempfile, multiprocessing as m; m.Lock(); print(tempfile.mkdtemp())'",
+			);
 			assert.equal(status, 0, output);
 			assert.ok(output.trim().startsWith(scratch), output);
 		});
 		test("copying with Python and creating a virtual environment", () => {
 			const { status, output } = run(
-				"mkdir d && echo a > d/f && python3 -c 'import shutil; shutil.copytree(\"d\", \"d2\")' && python3 -m venv v && v/bin/python -m pip --version",
+				'mkdir d && echo a > d/f && python3 -c \'import shutil; shutil.copytree("d", "d2")\' && python3 -m venv v && v/bin/python -m pip --version',
 			);
 			assert.equal(status, 0, output);
 		});
@@ -87,7 +101,7 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			assert.equal(status, 0, output);
 		});
 		test("opening a terminal", () => {
-			const { status, output } = run("python3 -c 'import pty; pty.spawn([\"/bin/echo\", \"in a terminal\"])'");
+			const { status, output } = run('python3 -c \'import pty; pty.spawn(["/bin/echo", "in a terminal"])\'');
 			assert.equal(status, 0, output);
 			assert.match(output, /in a terminal/);
 		});
@@ -111,11 +125,14 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			assert.equal(status, 0, output);
 		});
 		test("writing to standard streams by path", () => {
-			assert.equal(run("echo a > /dev/stdout; echo b > /dev/stderr; echo c | tee >(cat > t) > /dev/null; sleep 0.1; cat t").output, "a\nc\nb\n");
+			assert.equal(
+				run("echo a > /dev/stdout; echo b > /dev/stderr; echo c | tee >(cat > t) > /dev/null; sleep 0.1; cat t").output,
+				"a\nc\nb\n",
+			);
 		});
 		test("unix sockets in the scratchpad", () => {
 			const { status, output } = run(
-				"python3 -c 'import socket as s; a=s.socket(s.AF_UNIX); a.bind(\"x.sock\"); a.listen(); s.socket(s.AF_UNIX).connect(\"x.sock\"); print(\"ok\")'",
+				'python3 -c \'import socket as s; a=s.socket(s.AF_UNIX); a.bind("x.sock"); a.listen(); s.socket(s.AF_UNIX).connect("x.sock"); print("ok")\'',
 			);
 			assert.equal(status, 0, output);
 		});
@@ -163,7 +180,9 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 		});
 		test("making the scratchpad immutable, while copies and archives still work", () => {
 			for (const path of [".", ".home", ".tmp"]) assertBlocked(`chflags uchg ${path}`);
-			const { status, output } = run("mkdir m && echo a > m/f && cp -Rp m n && tar cf m.tar m && mkdir o && tar xpf m.tar -C o && cat n/f o/m/f");
+			const { status, output } = run(
+				"mkdir m && echo a > m/f && cp -Rp m n && tar cf m.tar m && mkdir o && tar xpf m.tar -C o && cat n/f o/m/f",
+			);
 			assert.equal(status, 0, output);
 			assert.equal(output, "a\na\n");
 		});
@@ -175,7 +194,9 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			preparePnpmLocks();
 			const lock = join(PNPM_LOCKS, `scratchpad-test-${process.pid}.lock`);
 			try {
-				const { status, output } = run(`mkdir -p ${PNPM_LOCKS} && chmod 0 ${PNPM_LOCKS} && chmod 700 ${PNPM_LOCKS} && touch ${lock}`);
+				const { status, output } = run(
+					`mkdir -p ${PNPM_LOCKS} && chmod 0 ${PNPM_LOCKS} && chmod 700 ${PNPM_LOCKS} && touch ${lock}`,
+				);
 				assert.equal(status, 0, output);
 				assertBlocked(`chmod 000 ${lock}`);
 				assertBlocked(`/bin/rm -f ${lock}`);
@@ -245,7 +266,12 @@ print(subprocess.run(["/bin/bash", "-c", sys.argv[1].replace("TTY", name)], capt
 		const request = { scratchDir: scratch, projectDir: project, network: false };
 		const command = sandboxedCommand({ ...request, command: "echo x > TTY; head -c 1 < TTY" });
 		const env = sandboxEnv(process.env, scratch);
-		const { stdout } = spawnSync("python3", ["-c", script, command], { cwd: scratch, env, encoding: "utf8", timeout: 20_000 });
+		const { stdout } = spawnSync("python3", ["-c", script, command], {
+			cwd: scratch,
+			env,
+			encoding: "utf8",
+			timeout: 20_000,
+		});
 		assert.equal(stdout.match(/Operation not permitted/g)?.length, 2, stdout);
 	});
 
@@ -261,7 +287,12 @@ print(subprocess.run(["/bin/bash", "-c", sys.argv[1].replace("TTY", name)], capt
 		};
 		const fetchInSandbox = (url: string, network: boolean) =>
 			new Promise<string>((resolve) => {
-				const command = sandboxedCommand({ command: `curl -sS -m 5 ${url}`, scratchDir: scratch, projectDir: project, network });
+				const command = sandboxedCommand({
+					command: `curl -sS -m 5 ${url}`,
+					scratchDir: scratch,
+					projectDir: project,
+					network,
+				});
 				const child = spawn("/bin/bash", ["-c", command], { cwd: scratch, env: sandboxEnv(process.env, scratch) });
 				let output = "";
 				child.stdout.on("data", (data) => (output += data));
@@ -271,15 +302,18 @@ print(subprocess.run(["/bin/bash", "-c", sys.argv[1].replace("TTY", name)], capt
 
 		test("is off by default", () =>
 			withServer(async (url) => assert.doesNotMatch(await fetchInSandbox(url, false), /reached/)));
-		test("works once allowed", () => withServer(async (url) => assert.equal(await fetchInSandbox(url, true), "reached")));
+		test("works once allowed", () =>
+			withServer(async (url) => assert.equal(await fetchInSandbox(url, true), "reached")));
 		test("unix sockets stay blocked when allowed", () => {
 			const socket = join(other, "s.sock");
-			const listener = spawnSync("python3", ["-c", `import socket; s=socket.socket(socket.AF_UNIX); s.bind("${socket}")`]);
+			const listener = spawnSync("python3", [
+				"-c",
+				`import socket; s=socket.socket(socket.AF_UNIX); s.bind("${socket}")`,
+			]);
 			assert.equal(listener.status, 0);
-			const { output } = run(
-				`python3 -c 'import socket; socket.socket(socket.AF_UNIX).connect("${socket}")'`,
-				{ network: true },
-			);
+			const { output } = run(`python3 -c 'import socket; socket.socket(socket.AF_UNIX).connect("${socket}")'`, {
+				network: true,
+			});
 			assert.match(output, /PermissionError/);
 		});
 	});
