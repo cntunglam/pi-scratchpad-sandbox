@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync, lstatSync, readlinkSync, realpathSyn
 import { homedir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { withResourceLimits } from "./limits.ts";
 import type { SandboxRequest } from "./sandbox.ts";
 import { isInside } from "./scratch-dir.ts";
 import { secretPaths } from "./secret-paths.ts";
@@ -91,7 +92,7 @@ export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.P
 export function sandboxedCommand(request: SandboxRequest): string {
 	const bwrap = findBwrap();
 	if (!bwrap) throw new Error("bubblewrap (bwrap) is not installed");
-	const argv = [bwrap, ...bwrapArgs(request), "--", "/bin/bash", "-c", request.command];
+	const argv = [bwrap, ...bwrapArgs(request), "--", "/bin/bash", "-c", withResourceLimits(request.command)];
 	return `exec ${argv.map(shellQuote).join(" ")}`;
 }
 
