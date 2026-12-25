@@ -18,7 +18,7 @@ import {
 	removeScratchDir,
 	scratchDirPath,
 } from "./scratch-dir.ts";
-import { isSandboxAvailable, preparePnpmLocks, sandboxEnv, sandboxedCommand } from "./seatbelt.ts";
+import { isSandboxAvailable, prepareSandbox, sandboxEnv, sandboxedCommand } from "./sandbox.ts";
 
 const DEFAULT_CLEAN_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -161,7 +161,7 @@ function registerScratchBash(
 				);
 			}
 			const scratchDir = openScratchDirOf(ctx);
-			preparePnpmLocks();
+			prepareSandbox();
 			const tool = createBashToolDefinition(ctx.cwd, {
 				exposeSessionEnvironment: false,
 				spawnHook: ({ command, cwd, env }) => ({
