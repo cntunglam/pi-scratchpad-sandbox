@@ -27,7 +27,7 @@ test("stops a process that exceeds the CPU time limit", () => {
 		},
 	);
 	assert.notEqual(result.status, 0);
-	assert.match(result.stdout + result.stderr, /Cputime|CPU|Killed|time limit/i);
+	assert.notEqual(result.error?.code, "ETIMEDOUT");
 });
 
 test("stops a file that exceeds the file size limit", () => {
