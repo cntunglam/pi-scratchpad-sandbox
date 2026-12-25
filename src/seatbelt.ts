@@ -4,6 +4,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { isInside, isOwnDirectory } from "./scratch-dir.ts";
+import { secretPaths } from "./secret-paths.ts";
 
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
@@ -111,10 +112,17 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 		readable.push(`(subpath (param "TOOL_${index}"))`);
 	});
 	// A session started in the home directory or above it must not open all of home.
+	let projectBound = false;
 	if (!isInside(project, home)) {
 		params.PROJECT = project;
 		readable.push('(subpath (param "PROJECT"))');
+		projectBound = true;
 	}
+	const secretDenies = projectBound
+		? secretPaths(project, scratchDir)
+				.map((path) => `(literal ${sbplString(path)})`)
+				.join(" ")
+		: "";
 
 	// The last matching rule wins.
 	const profile = `(version 1)
@@ -149,7 +157,7 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 		(regex #"/\\.env(\\.[^/]+)?$")
 		(require-not (regex #"\\.(example|sample|template)$")))
 	(subpath (param "SCRATCH_ROOT")))
-(allow file-read* (subpath (param "SCRATCH")))
+${secretDenies ? `(deny file-read* ${secretDenies})\n` : ""}(allow file-read* (subpath (param "SCRATCH")))
 (allow file-read-metadata)
 
 (allow file-write*
@@ -202,4 +210,8 @@ function resolveLink(path: string): string {
 
 function shellQuote(value: string): string {
 	return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
+function sbplString(value: string): string {
+	return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }

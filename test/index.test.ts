@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import scratchpadExtension from "../src/index.ts";
 import { openScratchDir, scratchDirPath } from "../src/scratch-dir.ts";
-import { isSandboxAvailable } from "../src/seatbelt.ts";
+import { isSandboxAvailable } from "../src/sandbox.ts";
 
 const skip = !isSandboxAvailable();
 let base: string;
@@ -73,27 +73,39 @@ function load(answer?: boolean) {
 test("scratch_bash runs in the scratchpad and cannot write to the project", { skip }, async () => {
 	const pi = load();
 	assert.equal((await pi.scratchBash({ command: "pwd" })).trim(), pi.dir);
-	assert.match(await pi.scratchBash({ command: `echo x > ${project}/file` }), /Operation not permitted/);
+	assert.match(
+		await pi.scratchBash({ command: `echo x > ${project}/file` }),
+		/Operation not permitted|Read-only file system/,
+	);
 	assert.equal(existsSync(join(project, "file")), false);
 });
 
 describe("network approval", { skip }, () => {
 	const command = "true";
-	test("asks once for parallel calls and remembers yes", async () => {
+	test("asks for every command that needs the network", async () => {
 		const pi = load(true);
 		await Promise.all([pi.scratchBash({ command, network: true }), pi.scratchBash({ command, network: true })]);
 		await pi.scratchBash({ command, network: true });
-		assert.equal(pi.dialogs.length, 1);
+		assert.equal(pi.dialogs.length, 3);
 	});
-	test("remembers no until the user changes it", async () => {
+	test("does not ask when the command does not need the network", async () => {
+		const pi = load(false);
+		await pi.scratchBash({ command });
+		assert.equal(pi.dialogs.length, 0);
+	});
+	test("remembers a no only until the next command, and session overrides skip the dialog", async () => {
 		const pi = load(false);
 		await assert.rejects(pi.scratchBash({ command, network: true }), /not allowed network/);
 		await assert.rejects(pi.scratchBash({ command, network: true }), /not allowed network/);
-		assert.equal(pi.dialogs.length, 1);
+		assert.equal(pi.dialogs.length, 2);
 		await pi.command("network on");
 		await pi.scratchBash({ command, network: true });
 		await pi.command("network off");
 		await assert.rejects(pi.scratchBash({ command, network: true }), /not allowed network/);
+		assert.equal(pi.dialogs.length, 2);
+		await pi.command("network ask");
+		await assert.rejects(pi.scratchBash({ command, network: true }), /not allowed network/);
+		assert.equal(pi.dialogs.length, 3);
 	});
 	test("is refused without a UI", async () => {
 		await assert.rejects(load().scratchBash({ command, network: true }), /not allowed network/);

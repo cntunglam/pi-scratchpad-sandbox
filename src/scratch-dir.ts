@@ -1,5 +1,6 @@
 // The per-session scratchpad directories: where they live, how they are checked, listed and removed.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, utimesSync } from "node:fs";
 import { chmod, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
@@ -21,7 +22,9 @@ export function scratchDirPath(sessionId: string, base = DEFAULT_BASE): string {
 	if (!/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(sessionId)) {
 		throw new Error(`Invalid session id for a scratchpad: ${sessionId}`);
 	}
-	return join(realpathSync.native(base), ROOT_NAME, sessionId);
+	// A short, stable name keeps socket paths inside the scratchpad under sun_path limits.
+	const name = createHash("sha256").update(sessionId).digest("hex").slice(0, 16);
+	return join(realpathSync.native(base), ROOT_NAME, name);
 }
 
 /** Creates the session's scratchpad if needed, marks it as used and returns its real path. */
