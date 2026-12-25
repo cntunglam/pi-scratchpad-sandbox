@@ -1,0 +1,43 @@
+{
+  "name": "pi-scratchpad-sandbox",
+  "version": "0.1.1",
+  "description": "Pi extension: a per-session scratchpad where Pi can run throwaway code in a sandbox, without changing your normal workflow",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cntunglam/pi-scratchpad-sandbox.git"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi",
+    "scratchpad",
+    "sandbox",
+    "seatbelt"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}
