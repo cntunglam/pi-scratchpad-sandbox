@@ -157,6 +157,14 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			assert.equal(run("echo own > f; cat f", { projectDir: dirname(dirname(scratch)) }).output, "own\n");
 		});
 		test("reading the project's .env", () => assertBlocked(`cat ${project}/.env`));
+		test("metadata outside the readable paths", () => {
+			assertBlocked(`stat -f %z ${other}/secret`);
+			assertBlocked(`python3 -c 'import os; print(os.stat("${other}/secret").st_size)'`);
+		});
+		test("metadata in the project still works", () => {
+			const { status } = run(`python3 -c 'import os; print(os.stat("${project}/code.txt").st_size)'`);
+			assert.equal(status, 0);
+		});
 		test("the target of a .env symlink", () => {
 			assertBlocked(`cat ${project}/.env.prod`);
 			assertBlocked(`cat ${project}/config/production`);

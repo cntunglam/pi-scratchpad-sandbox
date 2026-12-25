@@ -56,7 +56,7 @@ This limits the damage from mistakes and from running unfamiliar code. It is not
 - Some tools do not work in `scratch_bash`. On macOS: tools that start their own sandbox, such as `swift build`; `ps`; and programs that prompt through `/dev/tty`. On Linux: programs that prompt through `/dev/tty`; bubblewrap needs unprivileged user namespaces enabled, and if it cannot start, the command does not run.
 - On macOS, pnpm 12 shares its lock files between all your projects, so sandboxed code can make pnpm 12 wait or fail elsewhere. If it keeps failing after the code has stopped, delete the lock directory. Sandboxed code can also store its own files there under a `.lock` name, which other sandboxed sessions can read. It cannot delete lock files or put links there.
 - Unix sockets work only inside the scratchpad, and their path must fit macOS's 104-byte limit (108 on Linux). The per-session directory name is a short hash, so this depends on the path inside the scratchpad.
-- On macOS, sandboxed code can learn file names and sizes outside the scratchpad, but not contents.
+- On macOS, sandboxed code can stat paths on a narrow metadata allowlist (the project, toolchains, system directories and their parent directories), but cannot stat or read other paths outside the scratchpad.
 - There is no limit on CPU, memory or disk use. On macOS, background processes can outlive the command; on Linux they run in the sandbox's private PID namespace and end with it.
 - Apple marks `sandbox-exec` as deprecated.
 
