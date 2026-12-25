@@ -98,7 +98,10 @@ export default function scratchpadExtension(pi: ExtensionAPI, base = DEFAULT_BAS
 		if (sandboxed && isToolCallEventType("bash", event) && event.input.command.includes(ROOT_NAME)) {
 			const allowed =
 				ctx.hasUI &&
-				(await ctx.ui.confirm("Run outside the sandbox?", `This command uses the scratchpad:\n\n${event.input.command}`));
+				(await ctx.ui.confirm(
+					"Run outside the sandbox?",
+					`This command uses the scratchpad:\n\n${event.input.command}`,
+				));
 			if (!allowed) {
 				return { block: true, reason: "Commands that use the scratchpad must run with scratch_bash, not bash." };
 			}
@@ -153,7 +156,9 @@ function registerScratchBash(
 		},
 		async execute(toolCallId, { command, timeout, network = false }, signal, onUpdate, ctx) {
 			if (network && !(await approveNetwork(command, ctx))) {
-				throw new Error("The user has not allowed network access. Continue without it, or tell them what needs it; they can allow it with /scratchpad network on.");
+				throw new Error(
+					"The user has not allowed network access. Continue without it, or tell them what needs it; they can allow it with /scratchpad network on.",
+				);
 			}
 			const scratchDir = openScratchDirOf(ctx);
 			preparePnpmLocks();

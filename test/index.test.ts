@@ -1,6 +1,16 @@
 // The extension's hooks, tool and command, driven through a fake Pi API.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -28,11 +38,14 @@ function load(answer?: boolean) {
 	const commands: Record<string, any> = {};
 	const dialogs: string[] = [];
 	const notices: string[] = [];
-	scratchpadExtension({
-		on: (name: string, handler: any) => (handlers[name] = handler),
-		registerTool: (tool: any) => (tools[tool.name] = tool),
-		registerCommand: (name: string, command: any) => (commands[name] = command),
-	} as any, base);
+	scratchpadExtension(
+		{
+			on: (name: string, handler: any) => (handlers[name] = handler),
+			registerTool: (tool: any) => (tools[tool.name] = tool),
+			registerCommand: (name: string, command: any) => (commands[name] = command),
+		} as any,
+		base,
+	);
 	const ctx = {
 		cwd: project,
 		hasUI: answer !== undefined,
@@ -89,7 +102,11 @@ describe("network approval", { skip }, () => {
 
 describe("tool_call", () => {
 	test("bash needs approval only when it names the scratchpad", { skip }, async () => {
-		for (const [answer, blocked] of [[true, false], [false, true], [undefined, true]] as const) {
+		for (const [answer, blocked] of [
+			[true, false],
+			[false, true],
+			[undefined, true],
+		] as const) {
 			const pi = load(answer);
 			assert.equal(await pi.emit("tool_call", { toolName: "bash", input: { command: "ls" } }), undefined);
 			assert.equal(pi.dialogs.length, 0);

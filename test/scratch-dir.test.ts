@@ -1,6 +1,18 @@
 // Creating, checking and listing scratchpad directories.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -121,24 +133,28 @@ test("removeScratchDir deletes read-only directories without following links", a
 	assert.equal(statSync(outside).mode & 0o777, 0o500);
 });
 
-test("removeScratchDir deletes immutable files but leaves linked ones alone", { skip: process.platform !== "darwin" }, async () => {
-	const dir = openScratchDir("one", base);
-	const outside = join(base, "outside");
-	const flags = (...args: string[]) => assert.equal(spawnSync("/usr/bin/chflags", args).status, 0);
-	writeFileSync(outside, "");
-	writeFileSync(join(dir, "file"), "");
-	symlinkSync(outside, join(dir, "link"));
-	mkdirSync(join(dir, "locked"));
-	writeFileSync(join(dir, "locked", "file"), "");
-	writeFileSync(join(dir, "listed"), "");
-	assert.equal(spawnSync("/bin/chmod", ["+a", "everyone deny delete", join(dir, "listed")]).status, 0);
-	flags("uchg", outside, join(dir, "file"), join(dir, "locked", "file"));
-	chmodSync(join(dir, "locked"), 0o000);
-	try {
-		await removeScratchDir(dir);
-		assert.equal(existsSync(dir), false);
-		assert.throws(() => writeFileSync(outside, "changed"), /EPERM/);
-	} finally {
-		flags("nouchg", outside);
-	}
-});
+test(
+	"removeScratchDir deletes immutable files but leaves linked ones alone",
+	{ skip: process.platform !== "darwin" },
+	async () => {
+		const dir = openScratchDir("one", base);
+		const outside = join(base, "outside");
+		const flags = (...args: string[]) => assert.equal(spawnSync("/usr/bin/chflags", args).status, 0);
+		writeFileSync(outside, "");
+		writeFileSync(join(dir, "file"), "");
+		symlinkSync(outside, join(dir, "link"));
+		mkdirSync(join(dir, "locked"));
+		writeFileSync(join(dir, "locked", "file"), "");
+		writeFileSync(join(dir, "listed"), "");
+		assert.equal(spawnSync("/bin/chmod", ["+a", "everyone deny delete", join(dir, "listed")]).status, 0);
+		flags("uchg", outside, join(dir, "file"), join(dir, "locked", "file"));
+		chmodSync(join(dir, "locked"), 0o000);
+		try {
+			await removeScratchDir(dir);
+			assert.equal(existsSync(dir), false);
+			assert.throws(() => writeFileSync(outside, "changed"), /EPERM/);
+		} finally {
+			flags("nouchg", outside);
+		}
+	},
+);
