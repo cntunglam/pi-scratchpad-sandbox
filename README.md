@@ -22,7 +22,7 @@ On Linux, install bubblewrap first (`sudo apt install bubblewrap` or your distri
 
 | | Rule |
 |---|---|
-| Write | Only the scratchpad. On macOS, also pnpm 12's lock files in `/tmp/pnpm-store-operation-locks-<uid>`; on Linux pnpm keeps its lock files in a private `/tmp` or in `$XDG_RUNTIME_DIR` inside the scratchpad |
+| Write | Only the scratchpad. pnpm 12.8.2+ keeps its lock files in `$XDG_RUNTIME_DIR` inside the scratchpad; older pnpm on macOS may also write them in `/tmp/pnpm-store-operation-locks-<uid>` |
 | Read | The project, system files, and common toolchains such as `~/.nvm` and `~/.pyenv` |
 | Not readable | The rest of your home directory, other sessions' scratchpads, and files named `.env`, `.env.*`, `.envrc` or `.npmrc` outside the scratchpad. Templates such as `.env.example` are readable. On macOS the rule goes by the real file's name, so a `.env` that links to `config/production` is readable; on Linux that target is hidden too |
 | Network | Off. Each `scratch_bash` command that sets `network` (a download or upload) opens a dialog, and your answer applies to that command only. `/scratchpad network on` or `off` overrides it for the session, and `/scratchpad network ask` restores the per-command dialogs. Without a UI (`pi -p`) it stays off |
@@ -54,10 +54,10 @@ This limits the damage from mistakes and from running unfamiliar code. It is not
 - The symlink check runs before Pi starts a tool call. A `scratch_bash` command running at the same time could plant a link after it.
 - The sandbox reads the git repository root when the session runs inside a repository, so git can read the whole repository. `scratch_bash` still starts in the scratchpad, so name the project path explicitly (for example `git -C <path>`).
 - Some tools do not work in `scratch_bash`. On macOS: tools that start their own sandbox, such as `swift build`; `ps`; and programs that prompt through `/dev/tty`. On Linux: programs that prompt through `/dev/tty`; bubblewrap needs unprivileged user namespaces enabled, and if it cannot start, the command does not run.
-- On macOS, pnpm 12 shares its lock files between all your projects, so sandboxed code can make pnpm 12 wait or fail elsewhere. If it keeps failing after the code has stopped, delete the lock directory. Sandboxed code can also store its own files there under a `.lock` name, which other sandboxed sessions can read. It cannot delete lock files or put links there.
+- On macOS, older pnpm versions and tools that ignore `$XDG_RUNTIME_DIR` share lock files in `/tmp/pnpm-store-operation-locks-<uid>` between all your projects, so sandboxed code can make them wait or fail elsewhere. If it keeps failing after the code has stopped, delete the lock directory. Sandboxed code can also store its own files there under a `.lock` name, which other sandboxed sessions can read. It cannot delete lock files or put links there.
 - Unix sockets work only inside the scratchpad, and their path must fit macOS's 104-byte limit (108 on Linux). The per-session directory name is a short hash, so this depends on the path inside the scratchpad.
-- On macOS, sandboxed code can learn file names and sizes outside the scratchpad, but not contents.
-- There is no limit on CPU, memory or disk use. On macOS, background processes can outlive the command; on Linux they run in the sandbox's private PID namespace and end with it.
+- On macOS, sandboxed code can stat paths on a narrow metadata allowlist (the project, toolchains, system directories and their parent directories), but cannot stat or read other paths outside the scratchpad.
+- CPU time is limited to 10 minutes per command and each written file to 2 GiB. Memory and total disk use are not limited. Background processes end with the command.
 - Apple marks `sandbox-exec` as deprecated.
 
 ## Development

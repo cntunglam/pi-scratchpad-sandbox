@@ -81,6 +81,9 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 				"a\nb\nc\n",
 			);
 		});
+		test("XDG_RUNTIME_DIR points into the scratchpad", () => {
+			assert.equal(run('echo "$XDG_RUNTIME_DIR"').output.trim(), join(scratch, ".tmp"));
+		});
 		test("node", () => assert.equal(run("node -e 'console.log(1 + 1)'").output, "2\n"));
 		test("python", () => {
 			const { status, output } = run(
@@ -157,6 +160,14 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			assert.equal(run("echo own > f; cat f", { projectDir: dirname(dirname(scratch)) }).output, "own\n");
 		});
 		test("reading the project's .env", () => assertBlocked(`cat ${project}/.env`));
+		test("metadata outside the readable paths", () => {
+			assertBlocked(`stat -f %z ${other}/secret`);
+			assertBlocked(`python3 -c 'import os; print(os.stat("${other}/secret").st_size)'`);
+		});
+		test("metadata in the project still works", () => {
+			const { status } = run(`python3 -c 'import os; print(os.stat("${project}/code.txt").st_size)'`);
+			assert.equal(status, 0);
+		});
 		test("the target of a .env symlink", () => {
 			assertBlocked(`cat ${project}/.env.prod`);
 			assertBlocked(`cat ${project}/config/production`);
@@ -229,6 +240,12 @@ describe("sandboxed command", { skip: !isSandboxAvailable() }, () => {
 			run(`(sleep 0.3; echo late > ${project}/late) >/dev/null 2>&1 &`);
 			await new Promise((resolve) => setTimeout(resolve, 800));
 			assert.equal(existsSync(join(project, "late")), false);
+		});
+		test("background processes end with the command", async () => {
+			const { status } = run("(sleep 0.5; touch latefile) >/dev/null 2>&1 & echo started");
+			assert.equal(status, 0);
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			assert.equal(existsSync(join(scratch, "latefile")), false);
 		});
 		test("signalling processes outside the sandbox", () => {
 			const victim = spawn("sleep", ["30"]);
