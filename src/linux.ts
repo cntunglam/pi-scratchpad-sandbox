@@ -71,8 +71,10 @@ export function isSandboxAvailable(): boolean {
 }
 
 /** Environment for sandboxed commands: an allowlist, so credentials in Pi's environment never enter. */
-export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.ProcessEnv {
-	const passed = Object.fromEntries(Object.entries(env).filter(([name]) => PASSED_ENV.test(name)));
+export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string, extraEnv: string[] = []): NodeJS.ProcessEnv {
+	const passed = Object.fromEntries(
+		Object.entries(env).filter(([name]) => PASSED_ENV.test(name) || extraEnv.includes(name)),
+	);
 	const toolchainRoots = Object.entries(TOOLCHAIN_ROOTS)
 		.map(([name, path]) => [name, join(homedir(), path)] as const)
 		.filter(([, path]) => existsSync(path));
@@ -92,11 +94,21 @@ export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.P
 export function sandboxedCommand(request: SandboxRequest): string {
 	const bwrap = findBwrap();
 	if (!bwrap) throw new Error("bubblewrap (bwrap) is not installed");
-	const argv = [bwrap, ...bwrapArgs(request), "--", "/bin/bash", "-c", withResourceLimits(request.command)];
+	const argv = [
+		bwrap,
+		...bwrapArgs(request),
+		"--",
+		"/bin/bash",
+		"-c",
+		withResourceLimits(request.command, {
+			cpuSeconds: request.options?.cpuSeconds,
+			fileSizeBlocks: request.options?.fileSizeBlocks,
+		}),
+	];
 	return `exec ${argv.map(shellQuote).join(" ")}`;
 }
 
-function bwrapArgs({ scratchDir, projectDir, network }: SandboxRequest): string[] {
+function bwrapArgs({ scratchDir, projectDir, network, options }: SandboxRequest): string[] {
 	const home = realpathSync(homedir());
 	const project = realpathSync(projectDir);
 	// No new IPC, UTS, cgroup, PID or user namespaces, and a private /tmp; --share-net keeps the host network.
@@ -133,12 +145,17 @@ function bwrapArgs({ scratchDir, projectDir, network }: SandboxRequest): string[
 	}
 	const piBin = join(getAgentDir(), "bin");
 	if (existsSync(piBin)) args.push("--ro-bind", realpathSync(piBin), piBin);
+	for (const extra of options?.allowRead ?? []) {
+		if (existsSync(extra)) args.push("--ro-bind", realpathSync(extra), extra);
+	}
 
 	// The project is readable, except .env* style secrets; hide them by mounting /dev/null over them.
 	const projectBound = !isInside(project, home);
 	if (projectBound) {
 		args.push("--ro-bind", project, project);
-		for (const secret of secretPaths(project, scratchDir)) args.push("--ro-bind", "/dev/null", secret);
+		for (const secret of secretPaths(project, scratchDir, options?.secretPatterns)) {
+			args.push("--ro-bind", "/dev/null", secret);
+		}
 	}
 
 	// The scratchpad is the only writable directory. Bind it last, over /tmp's tmpfs if it lives there.

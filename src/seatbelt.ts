@@ -4,6 +4,7 @@ import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { withResourceLimits } from "./limits.ts";
+import type { SandboxOptions } from "./sandbox.ts";
 import { isInside, isOwnDirectory } from "./scratch-dir.ts";
 import { secretPaths } from "./secret-paths.ts";
 
@@ -53,6 +54,7 @@ export interface SandboxRequest {
 	/** Working directory of the Pi session: readable, never writable. */
 	projectDir: string;
 	network: boolean;
+	options?: SandboxOptions;
 }
 
 export function isSandboxAvailable(): boolean {
@@ -75,7 +77,18 @@ export function preparePnpmLocks(): void {
 export function sandboxedCommand(request: SandboxRequest): string {
 	const { profile, params } = buildProfile(request);
 	const defines = Object.entries(params).flatMap(([name, value]) => ["-D", `${name}=${value}`]);
-	const argv = [SANDBOX_EXEC, ...defines, "-p", profile, "/bin/bash", "-c", withResourceLimits(request.command)];
+	const argv = [
+		SANDBOX_EXEC,
+		...defines,
+		"-p",
+		profile,
+		"/bin/bash",
+		"-c",
+		withResourceLimits(request.command, {
+			cpuSeconds: request.options?.cpuSeconds,
+			fileSizeBlocks: request.options?.fileSizeBlocks,
+		}),
+	];
 	// Give the sandboxed command its own process group, then kill whatever is left in it after it finishes.
 	return [
 		"set -m",
@@ -90,8 +103,10 @@ export function sandboxedCommand(request: SandboxRequest): string {
 }
 
 /** Environment for sandboxed commands: an allowlist, so credentials in Pi's environment never enter. */
-export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.ProcessEnv {
-	const passed = Object.fromEntries(Object.entries(env).filter(([name]) => PASSED_ENV.test(name)));
+export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string, extraEnv: string[] = []): NodeJS.ProcessEnv {
+	const passed = Object.fromEntries(
+		Object.entries(env).filter(([name]) => PASSED_ENV.test(name) || extraEnv.includes(name)),
+	);
 	const toolchainRoots = Object.entries(TOOLCHAIN_ROOTS)
 		.map(([name, path]) => [name, join(homedir(), path)] as const)
 		.filter(([, path]) => existsSync(path));
@@ -107,7 +122,7 @@ export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.P
 	};
 }
 
-function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
+function buildProfile({ scratchDir, projectDir, network, options }: SandboxRequest): {
 	profile: string;
 	params: Record<string, string>;
 } {
@@ -134,8 +149,12 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 		readable.push('(subpath (param "PROJECT"))');
 		projectBound = true;
 	}
+	options?.allowRead?.forEach((path, index) => {
+		params[`EXTRA_${index}`] = path;
+		readable.push(`(subpath (param "EXTRA_${index}"))`);
+	});
 	const secretDenies = projectBound
-		? secretPaths(project, scratchDir)
+		? secretPaths(project, scratchDir, options?.secretPatterns)
 				.map((path) => `(literal ${sbplString(path)})`)
 				.join(" ")
 		: "";
@@ -147,7 +166,7 @@ function buildProfile({ scratchDir, projectDir, network }: SandboxRequest): {
 		join(getAgentDir(), "bin"),
 		...HOME_TOOLCHAINS.map((toolchain) => join(home, toolchain)),
 		...Object.entries(params)
-			.filter(([name]) => name === "PI_BIN" || name.startsWith("TOOL_"))
+			.filter(([name]) => name === "PI_BIN" || name.startsWith("TOOL_") || name.startsWith("EXTRA_"))
 			.map(([, value]) => value),
 	]) {
 		if (!path) continue;

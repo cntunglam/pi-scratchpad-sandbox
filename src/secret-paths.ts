@@ -3,12 +3,21 @@ import { readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isInside } from "./scratch-dir.ts";
 
+function globMatches(name: string, pattern: string): boolean {
+	const escaped = pattern
+		.replace(/[.+^${}()|[\]\\]/g, "\\$&")
+		.replaceAll("*", ".*")
+		.replaceAll("?", ".");
+	return new RegExp(`^${escaped}$`).test(name);
+}
+
 /** Names that hold secrets and must not be readable outside the scratchpad. Templates stay readable. */
-export function isSecretName(name: string): boolean {
+export function isSecretName(name: string, extraPatterns: string[] = []): boolean {
 	return (
 		/^\.?npmrc$/.test(name) ||
 		/^\.envrc$/.test(name) ||
-		(/^\.env(\..+)?$/.test(name) && !/\.(example|sample|template)$/.test(name))
+		(/^\.env(\..+)?$/.test(name) && !/\.(example|sample|template)$/.test(name)) ||
+		extraPatterns.some((pattern) => globMatches(name, pattern))
 	);
 }
 
@@ -16,7 +25,7 @@ export function isSecretName(name: string): boolean {
  * Paths in the project whose content must be hidden: files matching isSecretName, and the resolved target
  * of symlinks that match (reading through a symlink would bypass the name check).
  */
-export function secretPaths(project: string, scratchDir: string): string[] {
+export function secretPaths(project: string, scratchDir: string, extraPatterns: string[] = []): string[] {
 	const hidden = new Set<string>();
 	const visit = (dir: string) => {
 		let entries;
@@ -31,7 +40,7 @@ export function secretPaths(project: string, scratchDir: string): string[] {
 				if (path !== scratchDir) visit(path);
 				continue;
 			}
-			if (!isSecretName(entry.name)) continue;
+			if (!isSecretName(entry.name, extraPatterns)) continue;
 			if (entry.isSymbolicLink()) {
 				try {
 					const target = realpathSync(path);
