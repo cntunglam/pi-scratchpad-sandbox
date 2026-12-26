@@ -4,6 +4,8 @@ A [Pi](https://pi.dev) extension that lets Pi run throwaway code in a sandboxed 
 
 Each session gets its own temporary directory, and Pi is told to use it for experiments, cloned libraries and one-off scripts. Pi also gets a `scratch_bash` tool that runs commands there inside an OS sandbox: Seatbelt on macOS, bubblewrap on Linux. The regular `bash` tool keeps working as usual in your project.
 
+![Pi session showing the scratchpad status](assets/preview.png)
+
 ## Install
 
 ```bash
