@@ -5,6 +5,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
@@ -22,20 +23,30 @@ const skip = !isSandboxAvailable();
 let base: string;
 let project: string;
 
+const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
 beforeEach(() => {
 	base = realpathSync(mkdtempSync(join(tmpdir(), "ext-")));
 	project = join(base, "project");
 	mkdirSync(project);
+	process.env.PI_CODING_AGENT_DIR = join(base, "agent");
 });
 afterEach(() => {
+	process.env.PI_CODING_AGENT_DIR = previousAgentDir;
 	rmSync(base, { recursive: true, force: true });
 });
 
+function writeConfig(config: unknown) {
+	const dir = process.env.PI_CODING_AGENT_DIR!;
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, "scratchpad.json"), JSON.stringify(config));
+}
+
 /** Loads the extension. `answer` replies to dialogs; undefined means there is no UI. */
-function load(answer?: boolean) {
+function load(answer?: boolean, options: { selectIndex?: number; flags?: Record<string, boolean> } = {}) {
 	const handlers: Record<string, (event: any, ctx: any) => any> = {};
 	const tools: Record<string, any> = {};
 	const commands: Record<string, any> = {};
+	const flags: Record<string, unknown> = {};
 	const dialogs: string[] = [];
 	const notices: string[] = [];
 	scratchpadExtension(
@@ -43,12 +54,15 @@ function load(answer?: boolean) {
 			on: (name: string, handler: any) => (handlers[name] = handler),
 			registerTool: (tool: any) => (tools[tool.name] = tool),
 			registerCommand: (name: string, command: any) => (commands[name] = command),
+			registerFlag: (name: string, opts: any) => (flags[name] = options.flags?.[name] ?? opts.default),
+			getFlag: (name: string) => flags[name],
 		} as any,
 		base,
 	);
 	const ctx = {
 		cwd: project,
 		hasUI: answer !== undefined,
+		isProjectTrusted: () => true,
 		sessionManager: { getSessionId: () => "session" },
 		ui: {
 			setStatus() {},
@@ -57,6 +71,13 @@ function load(answer?: boolean) {
 				dialogs.push(title);
 				return answer ?? false;
 			},
+			select: async (title: string, choices: string[]) => {
+				dialogs.push(title);
+				if (answer === undefined) return undefined;
+				if (options.selectIndex !== undefined) return choices[options.selectIndex];
+				return answer ? (choices[1] ?? choices[0]) : choices[0];
+			},
+			input: async () => undefined,
 		},
 	};
 	return {
@@ -66,7 +87,11 @@ function load(answer?: boolean) {
 		emit: (name: string, event: object = {}) => handlers[name]!(event, ctx),
 		scratchBash: async (args: object): Promise<string> =>
 			(await tools.scratch_bash.execute("id", args, undefined, undefined, ctx)).content[0].text,
+		scratchStatus: async () =>
+			JSON.parse((await tools.scratch_status.execute("id", {}, undefined, undefined, ctx)).content[0].text),
+		tools,
 		command: (args: string) => commands.scratchpad.handler(args, ctx),
+		completions: (prefix: string) => commands.scratchpad.getArgumentCompletions(prefix),
 	};
 }
 
@@ -109,6 +134,66 @@ describe("network approval", { skip }, () => {
 	});
 	test("is refused without a UI", async () => {
 		await assert.rejects(load().scratchBash({ command, network: true }), /not allowed network/);
+	});
+	test("allowed domains skip the dialog and denied domains are blocked", async () => {
+		writeConfig({ network: { allowedDomains: ["example.com"], deniedDomains: ["blocked.example"] } });
+		const pi = load(false);
+		assert.equal(
+			(await pi.scratchBash({ command: "echo https://example.com", network: true })).trim(),
+			"https://example.com",
+		);
+		assert.equal(pi.dialogs.length, 0);
+		await assert.rejects(pi.scratchBash({ command: "echo https://blocked.example", network: true }), /denied domain/);
+		assert.equal(pi.dialogs.length, 0);
+	});
+	test("can grant hosts for the session or project", async () => {
+		const sessionPi = load(true, { selectIndex: 2 });
+		await sessionPi.scratchBash({ command: "echo https://a.example", network: true });
+		assert.equal(sessionPi.dialogs.length, 1);
+		await sessionPi.scratchBash({ command: "echo https://a.example", network: true });
+		assert.equal(sessionPi.dialogs.length, 1);
+
+		const projectPi = load(true, { selectIndex: 3 });
+		await projectPi.scratchBash({ command: "echo https://b.example", network: true });
+		const saved = JSON.parse(readFileSync(join(project, ".pi", "scratchpad.json"), "utf8"));
+		assert.deepEqual(saved.network.allowedDomains, ["b.example"]);
+	});
+	test("follows configured network mode", async () => {
+		writeConfig({ network: { mode: "off" } });
+		await assert.rejects(load(false).scratchBash({ command, network: true }), /not allowed network/i);
+		writeConfig({ network: { mode: "on" } });
+		const pi = load(false);
+		await pi.scratchBash({ command, network: true });
+		assert.equal(pi.dialogs.length, 0);
+	});
+});
+
+describe("settings and status", () => {
+	test("reports status and supports completions", async () => {
+		const pi = load();
+		const status = await pi.scratchStatus();
+		assert.equal(status.enabled, true);
+		assert.equal(status.sandboxed, isSandboxAvailable());
+		assert.deepEqual(status.limits, { cpuSeconds: 600, fileSizeBlocks: 2 * 1024 * 1024 });
+		assert.equal(status.network.mode, "ask");
+		assert.ok(pi.completions("net").some((item: { value: string }) => item.value === "network"));
+		assert.ok(pi.completions("network o").some((item: { value: string }) => item.value === "network on"));
+	});
+	test("config disabling and session toggle", async () => {
+		writeConfig({ enabled: false });
+		const pi = load();
+		const systemPromptOptions = { sections: {} as Record<string, string> };
+		pi.emit("before_agent_start", { systemPromptOptions });
+		assert.equal(systemPromptOptions.sections.scratchpad, undefined);
+		await assert.rejects(pi.scratchBash({ command: "true" }), /disabled/);
+		await pi.command("enable");
+		await pi.scratchBash({ command: "true" });
+		await pi.command("disable");
+		await assert.rejects(pi.scratchBash({ command: "true" }), /disabled/);
+	});
+	test("--no-scratchpad disables the session", async () => {
+		const pi = load(undefined, { flags: { "no-scratchpad": true } });
+		await assert.rejects(pi.scratchBash({ command: "true" }), /disabled/);
 	});
 });
 

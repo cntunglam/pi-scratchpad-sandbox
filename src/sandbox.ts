@@ -2,6 +2,14 @@
 import * as linux from "./linux.ts";
 import * as seatbelt from "./seatbelt.ts";
 
+export interface SandboxOptions {
+	allowRead?: string[];
+	extraEnv?: string[];
+	secretPatterns?: string[];
+	cpuSeconds?: number;
+	fileSizeBlocks?: number;
+}
+
 export interface SandboxRequest {
 	command: string;
 	/** Real path of the session's scratchpad. */
@@ -9,6 +17,7 @@ export interface SandboxRequest {
 	/** Working directory of the Pi session: readable, never writable. */
 	projectDir: string;
 	network: boolean;
+	options?: SandboxOptions;
 }
 
 export function isSandboxAvailable(): boolean {
@@ -28,8 +37,8 @@ export function sandboxedCommand(request: SandboxRequest): string {
 	throw new Error(`No sandbox for this platform: ${process.platform}`);
 }
 
-export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string): NodeJS.ProcessEnv {
-	if (process.platform === "darwin") return seatbelt.sandboxEnv(env, scratchDir);
-	if (process.platform === "linux") return linux.sandboxEnv(env, scratchDir);
+export function sandboxEnv(env: NodeJS.ProcessEnv, scratchDir: string, extraEnv: string[] = []): NodeJS.ProcessEnv {
+	if (process.platform === "darwin") return seatbelt.sandboxEnv(env, scratchDir, extraEnv);
+	if (process.platform === "linux") return linux.sandboxEnv(env, scratchDir, extraEnv);
 	throw new Error(`No sandbox for this platform: ${process.platform}`);
 }
