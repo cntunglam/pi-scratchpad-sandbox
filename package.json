@@ -1,6 +1,6 @@
 {
   "name": "pi-scratchpad-sandbox",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Pi extension: a per-session scratchpad where Pi can run throwaway code in a sandbox, without changing your normal workflow",
   "type": "module",
   "license": "MIT",
@@ -19,11 +19,13 @@
   "files": [
     "src",
     "skills",
+    "assets",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
   "pi": {
+    "image": "https://unpkg.com/pi-scratchpad-sandbox@latest/assets/preview.png",
     "extensions": [
       "./src/index.ts"
     ],
